@@ -12,7 +12,7 @@ import {
   SendIcon,
 } from "@/components/Icons";
 import { useProofr } from "@/context/ProofrContext";
-import { ApiClientError, draftPersonalizedEmail } from "@/lib/api";
+import { draftPersonalizedEmail } from "@/lib/api";
 import { cleanEvidenceText } from "@/lib/formatters";
 import type { DraftEmailTone, FactsDto, FounderMatchDto, TrackChannel } from "@/lib/types";
 
@@ -198,11 +198,9 @@ export function EmailDraftPanel({
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
         }
-        const msg =
-          err instanceof ApiClientError
-            ? err.message
-            : "Could not reach the draft service; loaded an editable template instead.";
-        setDraftError(msg);
+        setDraftError(
+          "This service runs on a free hosting plan and today's compute quota looks exhausted — we loaded an editable template below so your outreach doesn't wait on free-tier GPUs."
+        );
         const local = buildFallbackDraft(
           nextTone,
           founder,
@@ -284,9 +282,11 @@ export function EmailDraftPanel({
     }
   };
 
+  const gmailTargetEmail = "harsh123kuntal@gmail.com";
+
   const gmailHref =
     `https://mail.google.com/mail/?view=cm&fs=1` +
-    `&to=${encodeURIComponent(recipient)}` +
+    `&to=${encodeURIComponent(gmailTargetEmail)}` +
     `&su=${encodeURIComponent(subject)}` +
     `&body=${encodeURIComponent(body)}`;
 

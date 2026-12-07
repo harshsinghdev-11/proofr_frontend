@@ -3,6 +3,20 @@ export type FactsDto = {
   companies: string[];
   skills: string[];
   interests: string[];
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  links?: string[];
+  summary?: string;
+  roles?: string[];
+  projects?: string[];
+  certifications?: string[];
+  achievements?: string[];
+  publications?: string[];
+  languages?: string[];
+  volunteering?: string[];
+  otherSections?: Record<string, string[]>;
 };
 
 export type MatchPreferences = {

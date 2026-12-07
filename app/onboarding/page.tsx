@@ -125,7 +125,23 @@ export default function OnboardingPage() {
         }
       />
 
-      <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+      <main className="relative flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+        {!showBuilder && (
+          <aside
+            aria-label="Resume format tip"
+            className="w-full max-w-3xl mb-5 lg:mb-0 lg:w-72 lg:absolute lg:top-6 lg:right-8 bg-surface border border-border rounded-xl p-4 shadow-sm flex flex-col gap-1.5"
+          >
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-secondary">
+              Did you know?
+            </span>
+            <p className="font-body text-[12.5px] text-text-secondary leading-relaxed">
+              Our resume parser delivers highest accuracy and productivity when your CV is built in{" "}
+              <span className="font-semibold text-text-primary">LaTeX</span> format — clean
+              sections, crisp typography, zero column scramble.
+            </p>
+          </aside>
+        )}
+
         <div className="w-full max-w-3xl flex flex-col gap-7">
           {/* Heading */}
           <div className="flex flex-col gap-2 text-center max-w-xl mx-auto">

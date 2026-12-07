@@ -9,6 +9,20 @@ export const EMPTY_FACTS: FactsDto = {
   companies: [],
   skills: [],
   interests: [],
+  fullName: "",
+  email: "",
+  phone: "",
+  location: "",
+  links: [],
+  summary: "",
+  roles: [],
+  projects: [],
+  certifications: [],
+  achievements: [],
+  publications: [],
+  languages: [],
+  volunteering: [],
+  otherSections: {},
 };
 
 function toStringArray(value: unknown): string[] {
@@ -19,16 +33,46 @@ function toStringArray(value: unknown): string[] {
     .filter(Boolean);
 }
 
+function toOtherSections(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const result: Record<string, string[]> = {};
+  for (const [key, rawItems] of Object.entries(value as Record<string, unknown>)) {
+    const cleanKey = key.trim();
+    const items = toStringArray(rawItems);
+    if (cleanKey && items.length > 0) {
+      result[cleanKey] = items;
+    }
+  }
+  return result;
+}
+
 export function normalizeFacts(input: unknown): FactsDto {
   if (!input || typeof input !== "object") {
-    return { ...EMPTY_FACTS };
+    return { ...EMPTY_FACTS, otherSections: {} };
   }
   const obj = input as Record<string, unknown>;
+  const asStr = (val: unknown) => (typeof val === "string" ? val.trim() : "");
   return {
     education: toStringArray(obj.education),
     companies: toStringArray(obj.companies),
     skills: toStringArray(obj.skills),
     interests: toStringArray(obj.interests),
+    fullName: asStr(obj.fullName),
+    email: asStr(obj.email),
+    phone: asStr(obj.phone),
+    location: asStr(obj.location),
+    links: toStringArray(obj.links),
+    summary: asStr(obj.summary),
+    roles: toStringArray(obj.roles),
+    projects: toStringArray(obj.projects),
+    certifications: toStringArray(obj.certifications),
+    achievements: toStringArray(obj.achievements),
+    publications: toStringArray(obj.publications),
+    languages: toStringArray(obj.languages),
+    volunteering: toStringArray(obj.volunteering),
+    otherSections: toOtherSections(obj.otherSections),
   };
 }
 

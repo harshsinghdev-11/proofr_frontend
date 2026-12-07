@@ -29,6 +29,20 @@ function ProfileEditorForm({ user }: { user: AuthUser }) {
     companies: user.facts?.companies ?? [],
     education: user.facts?.education ?? [],
     interests: user.facts?.interests ?? [],
+    fullName: user.facts?.fullName ?? "",
+    email: user.facts?.email ?? "",
+    phone: user.facts?.phone ?? "",
+    location: user.facts?.location ?? "",
+    links: user.facts?.links ?? [],
+    summary: user.facts?.summary ?? "",
+    roles: user.facts?.roles ?? [],
+    projects: user.facts?.projects ?? [],
+    certifications: user.facts?.certifications ?? [],
+    achievements: user.facts?.achievements ?? [],
+    publications: user.facts?.publications ?? [],
+    languages: user.facts?.languages ?? [],
+    volunteering: user.facts?.volunteering ?? [],
+    otherSections: user.facts?.otherSections ?? {},
   });
 
   const [saving, setSaving] = useState(false);
@@ -240,7 +254,133 @@ function ProfileEditorForm({ user }: { user: AuthUser }) {
               setSavedBanner(false);
             }}
           />
+          <TagInput
+            id="profile-roles"
+            label="Roles held"
+            placeholder="Add role..."
+            values={facts.roles ?? []}
+            onChange={(roles) => {
+              setFacts((prev) => ({ ...prev, roles }));
+              setSavedBanner(false);
+            }}
+          />
+          <TagInput
+            id="profile-projects"
+            label="Projects"
+            placeholder="Add project..."
+            values={facts.projects ?? []}
+            onChange={(projects) => {
+              setFacts((prev) => ({ ...prev, projects }));
+              setSavedBanner(false);
+            }}
+          />
+          <TagInput
+            id="profile-certifications"
+            label="Certifications"
+            placeholder="Add certification..."
+            values={facts.certifications ?? []}
+            onChange={(certifications) => {
+              setFacts((prev) => ({ ...prev, certifications }));
+              setSavedBanner(false);
+            }}
+          />
+          <TagInput
+            id="profile-achievements"
+            label="Awards & achievements"
+            placeholder="Add achievement..."
+            values={facts.achievements ?? []}
+            onChange={(achievements) => {
+              setFacts((prev) => ({ ...prev, achievements }));
+              setSavedBanner(false);
+            }}
+          />
+          <TagInput
+            id="profile-languages"
+            label="Spoken languages"
+            placeholder="Add language..."
+            values={facts.languages ?? []}
+            onChange={(languages) => {
+              setFacts((prev) => ({ ...prev, languages }));
+              setSavedBanner(false);
+            }}
+          />
+          <TagInput
+            id="profile-links"
+            label="Links (GitHub, LinkedIn, Portfolio)"
+            placeholder="Add URL..."
+            values={facts.links ?? []}
+            onChange={(links) => {
+              setFacts((prev) => ({ ...prev, links }));
+              setSavedBanner(false);
+            }}
+          />
         </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="profile-summary"
+            className="font-body text-[13px] font-medium text-text-primary"
+          >
+            Resume summary
+          </label>
+          <textarea
+            id="profile-summary"
+            rows={3}
+            value={facts.summary ?? ""}
+            onChange={(e) => {
+              setFacts((prev) => ({ ...prev, summary: e.target.value }));
+              setSavedBanner(false);
+            }}
+            placeholder="Short summary extracted from your CV..."
+            className="w-full bg-surface border border-border rounded-lg px-3.5 py-2 font-body text-[13px] text-text-primary focus:outline-none focus:border-neutral transition-colors"
+          />
+        </div>
+
+        {(facts.email || facts.phone || facts.location || (facts.publications?.length ?? 0) > 0 || (facts.volunteering?.length ?? 0) > 0 || Object.keys(facts.otherSections ?? {}).length > 0) && (
+          <div className="pt-4 border-t border-border-subtle flex flex-col gap-3">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-text-muted">
+              Additional extracted CV sections
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px] text-text-secondary">
+              {facts.email && (
+                <div>
+                  <span className="font-medium text-text-primary">CV Email: </span>
+                  <span>{facts.email}</span>
+                </div>
+              )}
+              {facts.phone && (
+                <div>
+                  <span className="font-medium text-text-primary">Phone: </span>
+                  <span>{facts.phone}</span>
+                </div>
+              )}
+              {facts.location && (
+                <div>
+                  <span className="font-medium text-text-primary">Location: </span>
+                  <span>{facts.location}</span>
+                </div>
+              )}
+              {(facts.publications?.length ?? 0) > 0 && (
+                <div>
+                  <span className="font-medium text-text-primary">Publications: </span>
+                  <span>{facts.publications?.join("; ")}</span>
+                </div>
+              )}
+              {(facts.volunteering?.length ?? 0) > 0 && (
+                <div>
+                  <span className="font-medium text-text-primary">Volunteering: </span>
+                  <span>{facts.volunteering?.join("; ")}</span>
+                </div>
+              )}
+              {Object.entries(facts.otherSections ?? {}).map(([sec, items]) => (
+                <div key={sec}>
+                  <span className="font-medium text-text-primary">{sec}: </span>
+                  <span>{items.join("; ")}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="pt-4 border-t border-border-subtle flex items-center justify-end gap-3">
           <button

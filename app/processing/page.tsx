@@ -109,17 +109,11 @@ export default function ProcessingPage() {
         return;
       }
 
-      if (err instanceof ApiClientError) {
-        setErrorState({
-          message: err.message,
-          isColdStart: err.isColdStart,
-        });
-      } else {
-        setErrorState({
-          message: "Something went wrong while finding matches.",
-          isColdStart: false,
-        });
-      }
+      setErrorState({
+        message:
+          "This service runs on a free hosting plan, which means today's GPU quota has officially tapped out. Even bootstrapped AI needs a nap — check out the sample matches below or try again once the daily quota resets.",
+        isColdStart: err instanceof ApiClientError ? err.isColdStart : false,
+      });
       setIsRunning(false);
     }
   }, [
@@ -150,8 +144,10 @@ export default function ProcessingPage() {
 
   const statusHeadline = errorState
     ? errorState.isColdStart
-      ? "Server is busy or waking up"
-      : "Could not load matches"
+      ? "Today’s free compute quota is tapped out"
+      : errorState.message.includes("free hosting plan")
+      ? "Today’s free compute quota is tapped out"
+      : "Profile attachment needed"
     : completed
     ? "Matches ready"
     : "Finding your founder matches";

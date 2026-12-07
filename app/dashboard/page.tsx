@@ -178,11 +178,27 @@ export default function DashboardPage() {
     );
   }
 
+  const extraFactBuckets = [
+    { label: "Roles", items: matchResult.factsUsed.roles ?? [] },
+    { label: "Projects", items: matchResult.factsUsed.projects ?? [] },
+    { label: "Certifications", items: matchResult.factsUsed.certifications ?? [] },
+    { label: "Achievements", items: matchResult.factsUsed.achievements ?? [] },
+    { label: "Publications", items: matchResult.factsUsed.publications ?? [] },
+    { label: "Languages", items: matchResult.factsUsed.languages ?? [] },
+    { label: "Volunteering", items: matchResult.factsUsed.volunteering ?? [] },
+    { label: "Links", items: matchResult.factsUsed.links ?? [] },
+    ...Object.entries(matchResult.factsUsed.otherSections ?? {}).map(([label, items]) => ({
+      label,
+      items,
+    })),
+  ].filter((bucket) => bucket.items.length > 0);
+
   const factBuckets = [
     { label: "Skills", items: matchResult.factsUsed.skills },
     { label: "Companies", items: matchResult.factsUsed.companies },
     { label: "Education", items: matchResult.factsUsed.education },
     { label: "Interests", items: matchResult.factsUsed.interests },
+    ...extraFactBuckets,
   ];
 
   return (
