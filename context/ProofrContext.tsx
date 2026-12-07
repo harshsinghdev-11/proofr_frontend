@@ -4,16 +4,31 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import {
+  createEmailTrack,
+  deleteEmailTrack,
+  fetchCurrentUser,
+  fetchEmailTracks,
+  logoutUser,
+  updateEmailTrackStatus,
+  updateUserProfile,
+} from "@/lib/api";
 import type {
+  AuthUser,
+  CreateTrackInput,
+  EmailTrack,
   FactsDto,
   ManualProfile,
   MatchPreferences,
   MatchResponse,
   OnboardingMode,
   QuestionMetadata,
+  TrackStatus,
 } from "@/lib/types";
 
 const SESSION_STORAGE_KEY = "proofr_flow_state_v1";
@@ -105,6 +120,40 @@ function writePersistedState(updater: (prev: PersistedState) => PersistedState) 
   listeners.forEach((listener) => listener());
 }
 
+function syncLocalStateFromUser(authUser: AuthUser) {
+  writePersistedState((prev) => {
+    const hasLocalFacts =
+      prev.manualProfile.education.length > 0 ||
+      prev.manualProfile.companies.length > 0 ||
+      prev.manualProfile.skills.length > 0 ||
+      prev.manualProfile.interests.length > 0;
+
+    const userFacts = authUser.facts ?? {
+      education: [],
+      companies: [],
+      skills: [],
+      interests: [],
+    };
+
+    return {
+      ...prev,
+      matchResult: prev.matchResult ?? authUser.lastMatchResult ?? null,
+      isDemoMode: prev.matchResult ? prev.isDemoMode : false,
+      manualProfile: {
+        fullName: prev.manualProfile.fullName || authUser.fullName || "",
+        education: hasLocalFacts ? prev.manualProfile.education : userFacts.education ?? [],
+        companies: hasLocalFacts ? prev.manualProfile.companies : userFacts.companies ?? [],
+        skills: hasLocalFacts ? prev.manualProfile.skills : userFacts.skills ?? [],
+        interests: hasLocalFacts ? prev.manualProfile.interests : userFacts.interests ?? [],
+      },
+      questionMeta: {
+        ...prev.questionMeta,
+        currentRole: prev.questionMeta.currentRole || authUser.currentRole || "",
+      },
+    };
+  });
+}
+
 function subscribeStore(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -133,9 +182,23 @@ type ProofrContextValue = {
   setQuestionMeta: React.Dispatch<React.SetStateAction<QuestionMetadata>>;
   matchResult: MatchResponse | null;
   setMatchResult: (result: MatchResponse | null, isDemo?: boolean) => void;
+  persistMatchResult: (result: MatchResponse | null, isDemo?: boolean) => void;
   isDemoMode: boolean;
   updateFactsUsed: (facts: FactsDto) => void;
   resetFlow: () => void;
+
+  // Auth & Outreach Tracking state
+  user: AuthUser | null;
+  authChecked: boolean;
+  tracks: EmailTrack[];
+  tracksLoading: boolean;
+  setAuthenticatedUser: (user: AuthUser | null) => void;
+  refreshUser: () => Promise<AuthUser | null>;
+  refreshTracks: () => Promise<void>;
+  logEmailTrack: (input: CreateTrackInput) => Promise<EmailTrack | null>;
+  changeTrackStatus: (trackId: string, status: TrackStatus) => Promise<EmailTrack | null>;
+  removeTrack: (trackId: string) => Promise<void>;
+  logout: () => Promise<void>;
 };
 
 const ProofrContext = createContext<ProofrContextValue | null>(null);
@@ -154,6 +217,93 @@ export function ProofrProvider({ children }: { children: React.ReactNode }) {
 
   // File objects cannot be serialized in sessionStorage, so keep the File reference in memory
   const [cvFile, setCvFileState] = useState<File | null>(null);
+
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [tracks, setTracks] = useState<EmailTrack[]>([]);
+  const [tracksLoading, setTracksLoading] = useState(false);
+
+  const userRef = useRef<AuthUser | null>(null);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const loadTracksInternal = useCallback(async () => {
+    setTracksLoading(true);
+    try {
+      const list = await fetchEmailTracks();
+      setTracks(list);
+    } catch {
+      // Leave existing tracks intact on transient error
+    } finally {
+      setTracksLoading(false);
+    }
+  }, []);
+
+  const refreshTracks = useCallback(async () => {
+    if (!userRef.current) {
+      setTracks([]);
+      return;
+    }
+    await loadTracksInternal();
+  }, [loadTracksInternal]);
+
+  const setAuthenticatedUser = useCallback(
+    (nextUser: AuthUser | null) => {
+      userRef.current = nextUser;
+      setUser(nextUser);
+      if (nextUser) {
+        syncLocalStateFromUser(nextUser);
+        void loadTracksInternal();
+      } else {
+        setTracks([]);
+      }
+    },
+    [loadTracksInternal]
+  );
+
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
+    try {
+      const current = await fetchCurrentUser();
+      userRef.current = current;
+      setUser(current);
+      if (current) {
+        syncLocalStateFromUser(current);
+        await loadTracksInternal();
+      } else {
+        setTracks([]);
+      }
+      return current;
+    } catch {
+      return null;
+    } finally {
+      setAuthChecked(true);
+    }
+  }, [loadTracksInternal]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const current = await fetchCurrentUser();
+        if (!active) return;
+        userRef.current = current;
+        setUser(current);
+        if (current) {
+          syncLocalStateFromUser(current);
+          await loadTracksInternal();
+        }
+      } catch {
+        // Unauthenticated or backend unreachable
+      } finally {
+        if (active) setAuthChecked(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [loadTracksInternal]);
 
   const setMode = useCallback((nextMode: OnboardingMode) => {
     writePersistedState((prev) => ({ ...prev, mode: nextMode }));
@@ -200,13 +350,30 @@ export function ProofrProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const setMatchResult = useCallback((result: MatchResponse | null, isDemo = false) => {
+  const persistMatchResult = useCallback((result: MatchResponse | null, isDemo = false) => {
     writePersistedState((prev) => ({
       ...prev,
       matchResult: result,
       isDemoMode: isDemo,
     }));
+
+    if (result && !isDemo && userRef.current) {
+      void updateUserProfile({
+        latestProfileId: result.profileId,
+        facts: result.factsUsed,
+        lastMatchResult: result,
+      })
+        .then((updatedUser) => {
+          userRef.current = updatedUser;
+          setUser(updatedUser);
+        })
+        .catch(() => {
+          // Non-fatal sync error; local session state already updated
+        });
+    }
   }, []);
+
+  const setMatchResult = persistMatchResult;
 
   const updateFactsUsed = useCallback((facts: FactsDto) => {
     writePersistedState((prev) => ({
@@ -215,6 +382,17 @@ export function ProofrProvider({ children }: { children: React.ReactNode }) {
         ? { ...prev.matchResult, factsUsed: facts }
         : prev.matchResult,
     }));
+
+    if (userRef.current) {
+      void updateUserProfile({ facts })
+        .then((updatedUser) => {
+          userRef.current = updatedUser;
+          setUser(updatedUser);
+        })
+        .catch(() => {
+          // Non-fatal sync error
+        });
+    }
   }, []);
 
   const resetFlow = useCallback(() => {
@@ -227,6 +405,52 @@ export function ProofrProvider({ children }: { children: React.ReactNode }) {
     }
     listeners.forEach((listener) => listener());
   }, []);
+
+  const logEmailTrack = useCallback(
+    async (input: CreateTrackInput): Promise<EmailTrack | null> => {
+      if (!userRef.current) return null;
+      const created = await createEmailTrack(input);
+      setTracks((prev) => [
+        created,
+        ...prev.filter((item) => item.trackId !== created.trackId),
+      ]);
+      return created;
+    },
+    []
+  );
+
+  const changeTrackStatus = useCallback(
+    async (trackId: string, status: TrackStatus): Promise<EmailTrack | null> => {
+      const updated = await updateEmailTrackStatus(trackId, status);
+      setTracks((prev) =>
+        prev.map((item) => (item.trackId === trackId ? updated : item))
+      );
+      return updated;
+    },
+    []
+  );
+
+  const removeTrack = useCallback(async (trackId: string): Promise<void> => {
+    await deleteEmailTrack(trackId);
+    setTracks((prev) => prev.filter((item) => item.trackId !== trackId));
+  }, []);
+
+  const logout = useCallback(async (): Promise<void> => {
+    try {
+      await logoutUser();
+    } catch {
+      // Clear local session even if request fails
+    }
+    userRef.current = null;
+    setUser(null);
+    setTracks([]);
+    resetFlow();
+    try {
+      window.localStorage.removeItem(PROFILE_ID_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }, [resetFlow]);
 
   return (
     <ProofrContext.Provider
@@ -245,9 +469,21 @@ export function ProofrProvider({ children }: { children: React.ReactNode }) {
         setQuestionMeta,
         matchResult: state.matchResult,
         setMatchResult,
+        persistMatchResult,
         isDemoMode: state.isDemoMode,
         updateFactsUsed,
         resetFlow,
+        user,
+        authChecked,
+        tracks,
+        tracksLoading,
+        setAuthenticatedUser,
+        refreshUser,
+        refreshTracks,
+        logEmailTrack,
+        changeTrackStatus,
+        removeTrack,
+        logout,
       }}
     >
       {children}

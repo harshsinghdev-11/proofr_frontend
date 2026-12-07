@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertIcon, CloseIcon } from "@/components/Icons";
+import { AlertIcon, ChevronDownIcon, CloseIcon } from "@/components/Icons";
 import { TagInput } from "@/components/TagInput";
 import { ApiClientError, matchWithExistingProfile } from "@/lib/api";
 import type { FactsDto, MatchPreferences, MatchResponse } from "@/lib/types";
@@ -12,7 +12,7 @@ type EditProfileModalProps = {
   profileId: string;
   initialFacts: FactsDto;
   initialPreferences: MatchPreferences;
-  isDemoMode: boolean;
+  fullName?: string;
   onUpdated: (response: MatchResponse) => void;
 };
 
@@ -22,14 +22,11 @@ export function EditProfileModal({
   profileId,
   initialFacts,
   initialPreferences,
-  isDemoMode,
+  fullName,
   onUpdated,
 }: EditProfileModalProps) {
   const [facts, setFacts] = useState<FactsDto>(initialFacts);
   const [topK, setTopK] = useState<number>(initialPreferences.topK ?? 10);
-  const [useEmbedding, setUseEmbedding] = useState<boolean>(
-    initialPreferences.useEmbedding ?? true
-  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,13 +41,7 @@ export function EditProfileModal({
   const handleSaveAndRematch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasAnyFact) {
-      setError("Keep at least one skill, interest, education, or company fact.");
-      return;
-    }
-    if (isDemoMode) {
-      setError(
-        "You are currently viewing offline sample data. Start the backend (`uv run proofr-api`) and run a fresh match to re-match existing profile IDs."
-      );
+      setError("Keep at least one skill, company, school, or interest.");
       return;
     }
 
@@ -60,19 +51,21 @@ export function EditProfileModal({
       const updated = await matchWithExistingProfile({
         profileId,
         factsOverride: facts,
+        fullName,
         preferences: {
           ...initialPreferences,
           topK,
-          useEmbedding,
+          minScore: 0,
+          useEmbedding: true,
         },
       });
       onUpdated(updated);
       onClose();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(`${err.code}: ${err.message}`);
+        setError(err.message);
       } else {
-        setError("Failed to re-match profile.");
+        setError("Could not update matches right now.");
       }
     } finally {
       setSaving(false);
@@ -86,14 +79,14 @@ export function EditProfileModal({
       aria-modal="true"
       aria-labelledby="edit-facts-title"
     >
-      <div className="w-full max-w-2xl bg-surface border border-border rounded-xl shadow-xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-2xl bg-surface border border-border rounded-2xl shadow-xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div>
-            <h2 id="edit-facts-title" className="font-headline text-title-lg text-text-primary">
-              Edit Profile Facts &amp; Re-match
+            <h2 id="edit-facts-title" className="font-headline text-[18px] font-bold text-text-primary">
+              Edit your background
             </h2>
-            <p className="font-body text-label-sm text-text-muted font-mono">
-              profileId: {profileId}
+            <p className="font-body text-[13px] text-text-secondary">
+              Update any extracted details and re-run your founder matches.
             </p>
           </div>
           <button
@@ -110,74 +103,60 @@ export function EditProfileModal({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <TagInput
               id="edit-skills"
-              label="Skills"
+              label="Skills & tools"
               placeholder="Add skill..."
               values={facts.skills}
               onChange={(skills) => setFacts((prev) => ({ ...prev, skills }))}
             />
             <TagInput
-              id="edit-interests"
-              label="Interests"
-              placeholder="Add interest..."
-              values={facts.interests}
-              onChange={(interests) => setFacts((prev) => ({ ...prev, interests }))}
-            />
-            <TagInput
-              id="edit-education"
-              label="Education"
-              placeholder="Add institution..."
-              values={facts.education}
-              onChange={(education) => setFacts((prev) => ({ ...prev, education }))}
-            />
-            <TagInput
               id="edit-companies"
-              label="Companies"
+              label="Companies & roles"
               placeholder="Add company..."
               values={facts.companies}
               onChange={(companies) => setFacts((prev) => ({ ...prev, companies }))}
             />
+            <TagInput
+              id="edit-education"
+              label="Education"
+              placeholder="Add school..."
+              values={facts.education}
+              onChange={(education) => setFacts((prev) => ({ ...prev, education }))}
+            />
+            <TagInput
+              id="edit-interests"
+              label="Industries & interests"
+              placeholder="Add topic..."
+              values={facts.interests}
+              onChange={(interests) => setFacts((prev) => ({ ...prev, interests }))}
+            />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border-subtle">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="edit-topk"
-                className="font-body text-body-sm font-medium text-text-primary"
-              >
-                Max matches (topK)
-              </label>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border-subtle">
+            <label
+              htmlFor="edit-topk"
+              className="font-body text-[14px] font-medium text-text-primary"
+            >
+              Number of founders to show
+            </label>
+            <div className="relative w-full sm:w-48">
               <select
                 id="edit-topk"
                 value={topK}
                 onChange={(e) => setTopK(Number(e.target.value))}
-                className="bg-surface border border-border rounded-lg px-3 py-2 font-body text-body-sm text-text-primary focus:outline-none focus:border-neutral"
+                className="w-full appearance-none bg-surface border border-border rounded-lg pl-3 pr-9 py-2 font-body text-[14px] text-text-primary focus:outline-none focus:border-neutral cursor-pointer"
               >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
+                <option value={5}>Top 5 founders</option>
+                <option value={10}>Top 10 founders</option>
+                <option value={20}>Top 20 founders</option>
               </select>
-            </div>
-
-            <div className="flex flex-col justify-end">
-              <label className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-border bg-surface-dim cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useEmbedding}
-                  onChange={(e) => setUseEmbedding(e.target.checked)}
-                  className="rounded border-border text-neutral focus:ring-neutral"
-                />
-                <span className="font-body text-body-sm text-text-primary">
-                  Use semantic embeddings
-                </span>
-              </label>
+              <ChevronDownIcon className="w-4 h-4 text-text-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
             </div>
           </div>
 
           {error && (
             <div
               role="alert"
-              className="flex items-center gap-2 px-4 py-3 rounded-lg border border-error/30 bg-error/5 text-error font-body text-body-sm"
+              className="flex items-center gap-2 px-4 py-3 rounded-lg border border-error/30 bg-error/5 text-error font-body text-[14px]"
             >
               <AlertIcon className="w-4 h-4 shrink-0" />
               <span>{error}</span>
@@ -188,16 +167,16 @@ export function EditProfileModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 rounded-full border border-border text-text-secondary hover:text-text-primary font-body text-body-sm font-medium transition-colors cursor-pointer"
+              className="px-5 py-2 rounded-full border border-border text-text-secondary hover:text-text-primary font-body text-[14px] font-medium transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-6 py-2 rounded-full bg-neutral text-surface hover:opacity-90 disabled:opacity-50 font-body text-body-sm font-medium transition-opacity cursor-pointer"
+              className="px-6 py-2 rounded-full bg-neutral text-surface hover:opacity-90 disabled:opacity-50 font-body text-[14px] font-medium transition-opacity cursor-pointer"
             >
-              {saving ? "Re-matching..." : "Save & Re-match"}
+              {saving ? "Updating..." : "Save & update matches"}
             </button>
           </div>
         </form>

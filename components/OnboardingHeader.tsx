@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ProofrMark } from "@/components/Icons";
+import { useProofr } from "@/context/ProofrContext";
 
 type OnboardingHeaderProps = {
   step: 1 | 2 | 3;
@@ -12,38 +13,86 @@ type OnboardingHeaderProps = {
   };
 };
 
+const STEPS = [
+  { num: 1, label: "Profile" },
+  { num: 2, label: "Preferences" },
+  { num: 3, label: "Matches" },
+] as const;
+
 export function OnboardingHeader({ step, rightAction }: OnboardingHeaderProps) {
-  const widthClass = step === 1 ? "w-1/3" : step === 2 ? "w-2/3" : "w-full";
+  const { user, authChecked } = useProofr();
 
   return (
-    <header className="w-full px-4 sm:px-6 py-4 border-b border-border bg-surface sticky top-0 z-30">
+    <header className="w-full px-4 sm:px-8 py-3.5 border-b border-border bg-surface/90 backdrop-blur-md sticky top-0 z-30">
       <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-          <div className="w-9 h-9 rounded-full bg-neutral text-surface flex items-center justify-center transition-transform group-hover:scale-105">
-            <ProofrMark className="w-5 h-5" />
+          <div className="w-8 h-8 rounded-full bg-neutral text-surface flex items-center justify-center transition-transform group-hover:scale-105">
+            <ProofrMark className="w-4 h-4" />
           </div>
-          <span className="font-headline text-title-lg text-text-primary tracking-tight">
+          <span className="font-headline text-[18px] font-bold text-text-primary tracking-tight">
             Proofr
           </span>
         </Link>
 
-        <div className="flex items-center gap-3 sm:gap-4">
-          <span className="font-body text-label-sm text-text-secondary tabular-nums whitespace-nowrap">
-            Step {step} of 3
-          </span>
-          <div className="w-20 sm:w-32 h-1.5 bg-surface-container rounded-full overflow-hidden">
-            <div
-              className={`${widthClass} h-full bg-gradient-to-r from-secondary to-accent rounded-full transition-all duration-300`}
-            />
-          </div>
+        <nav aria-label="Setup steps" className="hidden sm:flex items-center gap-6">
+          {STEPS.map((item) => {
+            const isCurrent = item.num === step;
+            const isDone = item.num < step;
+            return (
+              <div key={item.num} className="flex items-center gap-2">
+                <span
+                  className={`w-5 h-5 rounded-full text-[11px] font-mono font-semibold flex items-center justify-center ${
+                    isCurrent
+                      ? "bg-neutral text-surface"
+                      : isDone
+                      ? "bg-success/15 text-success"
+                      : "bg-surface-container text-text-muted"
+                  }`}
+                >
+                  {item.num}
+                </span>
+                <span
+                  className={`font-body text-[13px] ${
+                    isCurrent
+                      ? "text-text-primary font-semibold"
+                      : isDone
+                      ? "text-text-secondary font-medium"
+                      : "text-text-muted"
+                  }`}
+                >
+                  {item.label}
+                </span>
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="sm:hidden font-mono text-[12px] text-text-secondary">
+          Step {step} / 3
         </div>
 
-        <div className="min-w-[80px] flex justify-end shrink-0">
+        <div className="min-w-[80px] flex items-center justify-end gap-4 shrink-0">
+          {user ? (
+            <Link
+              href="/dashboard"
+              className="font-body text-[13px] font-medium text-text-secondary hover:text-text-primary transition-colors whitespace-nowrap"
+            >
+              Dashboard
+            </Link>
+          ) : authChecked ? (
+            <Link
+              href="/login"
+              className="font-body text-[13px] font-medium text-text-secondary hover:text-text-primary transition-colors whitespace-nowrap"
+            >
+              Sign in
+            </Link>
+          ) : null}
+
           {rightAction ? (
             rightAction.href ? (
               <Link
                 href={rightAction.href}
-                className="font-body text-body-sm font-medium text-text-secondary hover:text-text-primary transition-colors whitespace-nowrap"
+                className="font-body text-[13px] font-medium text-text-secondary hover:text-text-primary transition-colors whitespace-nowrap"
               >
                 {rightAction.label}
               </Link>
@@ -51,14 +100,12 @@ export function OnboardingHeader({ step, rightAction }: OnboardingHeaderProps) {
               <button
                 type="button"
                 onClick={rightAction.onClick}
-                className="font-body text-body-sm font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer whitespace-nowrap"
+                className="font-body text-[13px] font-medium text-text-secondary hover:text-text-primary transition-colors cursor-pointer whitespace-nowrap"
               >
                 {rightAction.label}
               </button>
             )
-          ) : (
-            <span className="font-mono text-label-sm text-text-muted">Match v1</span>
-          )}
+          ) : null}
         </div>
       </div>
     </header>

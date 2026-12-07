@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertIcon,
   ArrowBackIcon,
@@ -18,10 +17,7 @@ import {
 } from "@/lib/api";
 import { DEMO_MATCH_RESPONSE } from "@/lib/demoData";
 
-type StageStatus = "pending" | "active" | "done";
-
 export default function ProcessingPage() {
-  const router = useRouter();
   const {
     hydrated,
     mode,
@@ -29,37 +25,19 @@ export default function ProcessingPage() {
     cvFileMeta,
     manualProfile,
     preferences,
-    questionMeta,
     setMatchResult,
   } = useProofr();
 
-  const [activeStageIndex, setActiveStageIndex] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorState, setErrorState] = useState<{
-    code: string;
     message: string;
+    isColdStart: boolean;
   } | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [completed, setCompleted] = useState(false);
-  const hasTriggeredRef = useRef(false);
 
-  const stages =
-    mode === "cv"
-      ? [
-          "Uploading PDF and extracting document structure",
-          "Normalizing education, companies, skills & interests",
-          preferences.useEmbedding ?? true
-            ? "Generating semantic profile embeddings"
-            : "Skipping semantic embeddings (exact fact mode)",
-          "Scoring founder overlaps & assembling match evidence",
-        ]
-      : [
-          "Validating structured profile facts",
-          preferences.useEmbedding ?? true
-            ? "Computing semantic profile embeddings"
-            : "Preparing exact token matchers",
-          "Filtering candidates by sector & preferences",
-          "Ranking relevant founders with overlap evidence",
-        ];
+  const hasTriggeredRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   const runMatching = useCallback(async () => {
     const hasManualFacts =
@@ -70,30 +48,34 @@ export default function ProcessingPage() {
 
     if (mode === "cv" && !cvFile) {
       setErrorState({
-        code: "profile_source_missing",
         message: cvFileMeta
-          ? `Your PDF (${cvFileMeta.name}) needs to be re-attached after a page refresh.`
-          : "No PDF CV was attached. Please upload your CV or build a profile.",
+          ? `Please re-select ${cvFileMeta.name} before matching.`
+          : "No PDF resume was attached. Go back to upload your resume or build a profile.",
+        isColdStart: false,
       });
       return;
     }
 
     if (mode === "manual" && !hasManualFacts) {
       setErrorState({
-        code: "profile_facts_empty",
-        message: "Please enter at least one skill, company, education, or interest first.",
+        message: "Add at least one skill, company, school, or interest first.",
+        isColdStart: false,
       });
       return;
     }
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setErrorState(null);
     setIsRunning(true);
     setCompleted(false);
-    setActiveStageIndex(0);
+    setElapsedSeconds(0);
 
-    const timer1 = window.setTimeout(() => setActiveStageIndex(1), 450);
-    const timer2 = window.setTimeout(() => setActiveStageIndex(2), 950);
-    const timer3 = window.setTimeout(() => setActiveStageIndex(3), 1450);
+    const intervalId = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
 
     try {
       let response;
@@ -101,58 +83,41 @@ export default function ProcessingPage() {
         response = await matchWithCv({
           file: cvFile,
           preferences,
+          signal: controller.signal,
         });
       } else {
-        const enrichedInterests = [...manualProfile.interests];
-        for (const topic of questionMeta.topics) {
-          if (
-            !enrichedInterests.some((i) => i.toLowerCase() === topic.toLowerCase())
-          ) {
-            enrichedInterests.push(topic);
-          }
-        }
-        const enrichedCompanies = [...manualProfile.companies];
-        if (
-          questionMeta.currentRole.trim() &&
-          !enrichedCompanies.some(
-            (c) => c.toLowerCase() === questionMeta.currentRole.trim().toLowerCase()
-          )
-        ) {
-          enrichedCompanies.unshift(questionMeta.currentRole.trim());
-        }
-
         response = await matchWithManualProfile({
-          manualProfile: {
-            ...manualProfile,
-            companies: enrichedCompanies,
-            interests: enrichedInterests,
-          },
+          manualProfile,
           preferences,
+          signal: controller.signal,
         });
       }
 
-      window.clearTimeout(timer1);
-      window.clearTimeout(timer2);
-      window.clearTimeout(timer3);
-
-      setActiveStageIndex(stages.length);
+      window.clearInterval(intervalId);
       setCompleted(true);
+      setIsRunning(false);
       setMatchResult(response, false);
 
       window.setTimeout(() => {
-        router.push("/dashboard");
-      }, 450);
+        window.location.assign(
+          new URL("/dashboard", window.location.origin).toString()
+        );
+      }, 400);
     } catch (err) {
-      window.clearTimeout(timer1);
-      window.clearTimeout(timer2);
-      window.clearTimeout(timer3);
+      window.clearInterval(intervalId);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
 
       if (err instanceof ApiClientError) {
-        setErrorState({ code: err.code, message: err.message });
+        setErrorState({
+          message: err.message,
+          isColdStart: err.isColdStart,
+        });
       } else {
         setErrorState({
-          code: "unknown_error",
-          message: "Unexpected error while computing founder matches.",
+          message: "Something went wrong while finding matches.",
+          isColdStart: false,
         });
       }
       setIsRunning(false);
@@ -163,195 +128,167 @@ export default function ProcessingPage() {
     manualProfile,
     mode,
     preferences,
-    questionMeta.currentRole,
-    questionMeta.topics,
-    router,
     setMatchResult,
-    stages.length,
   ]);
 
   useEffect(() => {
     if (!hydrated || hasTriggeredRef.current) return;
     hasTriggeredRef.current = true;
     runMatching();
+
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [hydrated, runMatching]);
 
   const handleUseDemo = () => {
     setMatchResult(DEMO_MATCH_RESPONSE, true);
-    router.push("/dashboard");
+    window.location.assign(
+      new URL("/dashboard", window.location.origin).toString()
+    );
   };
 
-  const progressPct = errorState
-    ? Math.max(15, activeStageIndex * 25)
+  const statusHeadline = errorState
+    ? errorState.isColdStart
+      ? "Server is busy or waking up"
+      : "Could not load matches"
     : completed
-    ? 100
-    : Math.min(90, (activeStageIndex + 1) * 22);
+    ? "Matches ready"
+    : "Finding your founder matches";
+
+  const statusBody = errorState
+    ? errorState.message
+    : completed
+    ? "Opening your shortlist..."
+    : elapsedSeconds >= 4
+    ? "Waking up the matching server and comparing profiles. First runs usually take 15–30 seconds."
+    : mode === "cv"
+    ? `Reading ${cvFile?.name ?? "your resume"} and comparing against founders.`
+    : "Comparing your profile against founders.";
 
   return (
     <div className="min-h-screen flex flex-col bg-surface-dim text-text-primary">
       <OnboardingHeader step={3} />
 
       <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
-        <div className="w-full max-w-xl bg-surface border border-border rounded-xl overflow-hidden shadow-sm flex flex-col">
-          {/* Top signal progress bar */}
-          <div className="w-full h-1.5 bg-surface-container">
-            <div
-              className={`h-full transition-all duration-500 ${
-                errorState
-                  ? "bg-error"
-                  : completed
-                  ? "bg-success"
-                  : "bg-gradient-to-r from-secondary to-accent"
-              }`}
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-
-          <div className="p-6 sm:p-10 flex flex-col gap-7">
-            {/* Status Visual */}
-            <div className="flex flex-col items-center text-center gap-4">
-              <div className="relative w-20 h-20 flex items-center justify-center">
-                {!errorState && !completed && (
-                  <span className="absolute inset-0 rounded-full bg-gradient-to-tr from-secondary/30 to-accent/30 animate-pulse-ring" />
+        <div className="w-full max-w-xl bg-surface border border-border rounded-2xl p-6 sm:p-10 shadow-sm flex flex-col gap-8">
+          {/* Status Header */}
+          <div className="flex flex-col items-center text-center gap-4">
+            <div className="relative w-14 h-14 flex items-center justify-center">
+              {!errorState && !completed && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full border-2 border-border border-t-neutral animate-spin"
+                />
+              )}
+              <div
+                className={`relative w-12 h-12 rounded-full flex items-center justify-center border ${
+                  errorState
+                    ? "bg-error/10 border-error/30 text-error"
+                    : completed
+                    ? "bg-success/10 border-success/30 text-success"
+                    : "bg-neutral text-surface border-neutral"
+                }`}
+              >
+                {errorState ? (
+                  <AlertIcon className="w-6 h-6" />
+                ) : completed ? (
+                  <CheckCircleIcon className="w-6 h-6" />
+                ) : (
+                  <ProofrMark className="w-6 h-6" />
                 )}
-                <div
-                  className={`relative w-16 h-16 rounded-full flex items-center justify-center border ${
-                    errorState
-                      ? "bg-error/10 border-error/30 text-error"
-                      : completed
-                      ? "bg-success/10 border-success/30 text-success"
-                      : "bg-neutral text-surface border-neutral"
-                  }`}
-                >
-                  {errorState ? (
-                    <AlertIcon className="w-7 h-7" />
-                  ) : completed ? (
-                    <CheckCircleIcon className="w-7 h-7" />
-                  ) : (
-                    <ProofrMark className="w-7 h-7" />
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <span className="font-mono text-label-sm text-text-muted uppercase tracking-wider">
-                  {errorState
-                    ? "Pipeline Interrupted"
-                    : completed
-                    ? "100% Complete"
-                    : `Matching · ${progressPct}%`}
-                </span>
-                <h1 className="font-headline text-headline-sm sm:text-headline-md text-text-primary tracking-tight">
-                  {errorState
-                    ? "We hit a snag matching profiles"
-                    : completed
-                    ? "Matches ready"
-                    : "Processing profile matches"}
-                </h1>
-                <p className="font-body text-body-sm text-text-secondary max-w-md mx-auto">
-                  {errorState
-                    ? "Review the issue below to retry or adjust your profile source."
-                    : completed
-                    ? "Opening your ranked founder dashboard..."
-                    : mode === "cv"
-                    ? `Analyzing ${cvFile?.name ?? "your PDF CV"} against founder profiles.`
-                    : "Comparing your background & preferences against founder profiles."}
-                </p>
               </div>
             </div>
 
-            {/* Pipeline Stages */}
-            <ol className="flex flex-col gap-2.5 border-t border-b border-border py-5">
-              {stages.map((label, idx) => {
-                let status: StageStatus = "pending";
-                if (completed || idx < activeStageIndex) status = "done";
-                else if (idx === activeStageIndex && isRunning && !errorState) status = "active";
+            <div className="flex flex-col gap-1.5">
+              <h1 className="font-headline text-[24px] sm:text-[28px] font-bold text-text-primary tracking-tight">
+                {statusHeadline}
+              </h1>
+              <p className="font-body text-[14px] sm:text-[15px] text-text-secondary max-w-md mx-auto leading-relaxed">
+                {statusBody}
+              </p>
+              {!errorState && !completed && (
+                <span className="font-mono text-[12px] text-text-muted tabular-nums pt-1">
+                  Elapsed: {elapsedSeconds}s
+                </span>
+              )}
+            </div>
+          </div>
 
-                return (
-                  <li
-                    key={label}
-                    className={`flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors ${
-                      status === "active"
-                        ? "bg-surface-dim border border-border"
-                        : "border border-transparent"
-                    }`}
-                  >
-                    <div className="w-5 h-5 flex items-center justify-center shrink-0">
-                      {status === "done" ? (
-                        <CheckCircleIcon className="w-5 h-5 text-success" />
-                      ) : status === "active" ? (
-                        <span className="w-4 h-4 rounded-full border-2 border-secondary border-t-transparent animate-spin" />
-                      ) : (
-                        <span className="w-2.5 h-2.5 rounded-full bg-border" />
-                      )}
-                    </div>
-                    <span
-                      className={`font-body text-body-sm ${
-                        status === "pending"
-                          ? "text-text-muted"
-                          : status === "active"
-                          ? "text-text-primary font-medium"
-                          : "text-text-secondary"
-                      }`}
-                    >
-                      {label}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-
-            {/* Error Recovery Panel */}
-            {errorState ? (
-              <div className="flex flex-col gap-4">
+          {/* Incoming Match Skeleton Preview OR Error Actions */}
+          {!errorState ? (
+            <div className="flex flex-col gap-2.5 pt-2 border-t border-border-subtle" aria-hidden="true">
+              {[1, 2, 3].map((row) => (
                 <div
-                  role="alert"
-                  className="rounded-lg border border-error/30 bg-error/5 p-4 flex flex-col gap-1"
+                  key={row}
+                  className="p-3.5 rounded-xl bg-surface-dim border border-border-subtle flex items-center justify-between gap-4"
                 >
-                  <span className="font-mono text-label-sm text-error uppercase tracking-wide">
-                    {errorState.code}
-                  </span>
-                  <p className="font-body text-body-sm text-text-primary">{errorState.message}</p>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <Link
-                    href="/onboarding"
-                    className="font-body text-body-sm text-text-secondary hover:text-text-primary flex items-center gap-1.5 transition-colors"
-                  >
-                    <ArrowBackIcon className="w-4 h-4" />
-                    <span>Edit profile / CV</span>
-                  </Link>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {errorState.code === "network_error" && (
-                      <button
-                        type="button"
-                        onClick={handleUseDemo}
-                        className="px-4 py-2 rounded-full border border-border bg-surface hover:bg-surface-container font-body text-body-sm font-medium text-text-primary transition-colors cursor-pointer"
-                      >
-                        Preview Sample Matches
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => runMatching()}
-                      className="px-6 py-2 rounded-full bg-neutral text-surface hover:opacity-90 font-body text-body-sm font-medium transition-opacity cursor-pointer"
-                    >
-                      Retry Match
-                    </button>
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div
+                      className={`w-9 h-9 rounded-full shrink-0 ${
+                        completed ? "bg-success/15" : "bg-surface-container animate-pulse"
+                      }`}
+                    />
+                    <div className="flex flex-col gap-1.5 flex-1">
+                      <div
+                        className={`h-3.5 rounded bg-surface-container ${
+                          row === 1 ? "w-40" : row === 2 ? "w-32" : "w-36"
+                        } ${completed ? "" : "animate-pulse"}`}
+                      />
+                      <div
+                        className={`h-2.5 rounded bg-surface-container/80 ${
+                          row === 1 ? "w-56" : row === 2 ? "w-44" : "w-48"
+                        } ${completed ? "" : "animate-pulse"}`}
+                      />
+                    </div>
                   </div>
+                  <div
+                    className={`h-6 w-20 rounded-md bg-surface-container shrink-0 ${
+                      completed ? "" : "animate-pulse"
+                    }`}
+                  />
                 </div>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between text-label-sm text-text-muted">
-                <span>POST /api/v1/match</span>
+              ))}
+              <div className="flex items-center justify-between pt-2 text-[12px] text-text-muted">
+                <span>
+                  {preferences.sectors && preferences.sectors.length > 0
+                    ? `Sectors: ${preferences.sectors.join(", ")}`
+                    : "All sectors"}
+                </span>
                 <Link href="/questions" className="hover:text-text-primary transition-colors">
-                  Adjust preferences
+                  Change filters
                 </Link>
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border-subtle">
+              <Link
+                href="/onboarding"
+                className="font-body text-[14px] text-text-secondary hover:text-text-primary flex items-center gap-1.5 transition-colors"
+              >
+                <ArrowBackIcon className="w-4 h-4" />
+                <span>Edit profile</span>
+              </Link>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleUseDemo}
+                  className="px-4 py-2 rounded-full border border-border bg-surface hover:bg-surface-container font-body text-[13px] font-medium text-text-primary transition-colors cursor-pointer"
+                >
+                  View sample matches
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runMatching()}
+                  disabled={isRunning}
+                  className="px-6 py-2 rounded-full bg-neutral text-surface hover:opacity-90 disabled:opacity-50 font-body text-[13px] font-medium transition-opacity cursor-pointer"
+                >
+                  Try again
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </main>
     </div>

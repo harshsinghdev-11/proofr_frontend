@@ -16,30 +16,26 @@ export type MatchPreferences = {
 
 export type ManualProfile = FactsDto & { fullName?: string };
 
-export type MatchRequestJson =
-  | { source: "manual"; manualProfile: ManualProfile; preferences: MatchPreferences }
-  | {
-      source: "existing";
-      profileId: string;
-      factsOverride?: FactsDto;
-      preferences: MatchPreferences;
-    };
-
 export type FounderMatchDto = {
+  rank: number;
   founderId: string;
   fullName: string;
+  role?: string;
   companyName: string;
   domain: string;
   sector: string;
+  sourceUrl?: string;
+  email?: string;
+  emailLabel?: string;
   scores: { final: number; fact: number; embed: number };
   overlapCounts: Record<string, number>;
   evidence: string[];
-  rank: number;
 };
 
 export type MatchResponse = {
   profileId: string;
-  source: "cv" | "manual" | "existing";
+  fileName?: string;
+  source: "cv" | "manual" | "existing" | string;
   matchVersion: string;
   warnings: string[];
   appliedPreferences: MatchPreferences;
@@ -52,17 +48,38 @@ export type MatchResponse = {
   };
 };
 
-export type HealthResponse = {
-  status: string;
-  matchVersion: string;
-  warehouse: string;
+export type MatchErrorResponse = {
+  error: string | { code?: string; message?: string };
+  founders?: [];
 };
 
-export type ApiErrorPayload = {
-  error?: {
-    code?: string;
-    message?: string;
-  };
+export type DraftEmailTone = "concise" | "warm" | "technical";
+
+export type DraftEmailRequest = {
+  profileId: string;
+  founderId: string;
+  tone?: DraftEmailTone;
+  customNote?: string;
+  senderName?: string;
+};
+
+export type DraftEmailResponse = {
+  profileId: string;
+  founderId: string;
+  founderName: string;
+  founderRole: string;
+  companyName: string;
+  toEmail: string;
+  emailLabel: string;
+  subject: string;
+  body: string;
+  evidenceUsed: string[];
+  model: string;
+  usedFallback: boolean;
+};
+
+export type DraftEmailErrorResponse = {
+  error: string;
 };
 
 export type OnboardingMode = "cv" | "manual";
@@ -72,4 +89,51 @@ export type QuestionMetadata = {
   primaryIndustry: string;
   connectionGoals: string[];
   topics: string[];
+};
+
+export type AuthUser = {
+  userId: string;
+  email: string;
+  fullName: string;
+  currentRole: string;
+  latestProfileId: string;
+  facts: FactsDto;
+  lastMatchResult: MatchResponse | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TrackChannel = "gmail" | "mailto" | "copy" | "manual";
+
+export type TrackStatus = "sent" | "replied" | "interview" | "archived";
+
+export type EmailTrack = {
+  trackId: string;
+  userId: string;
+  profileId: string;
+  founderId: string;
+  founderName: string;
+  founderRole: string;
+  companyName: string;
+  sector: string;
+  toEmail: string;
+  subject: string;
+  body: string;
+  channel: TrackChannel;
+  status: TrackStatus;
+  sentAt: string;
+  updatedAt: string;
+};
+
+export type CreateTrackInput = {
+  profileId: string;
+  founderId: string;
+  founderName: string;
+  founderRole?: string;
+  companyName: string;
+  sector?: string;
+  toEmail: string;
+  subject: string;
+  body: string;
+  channel: TrackChannel;
 };

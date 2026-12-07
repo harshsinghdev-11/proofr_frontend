@@ -2,10 +2,11 @@ import type { MatchResponse } from "./types";
 
 export const DEMO_MATCH_RESPONSE: MatchResponse = {
   profileId: "demo_80c2fe30768fed9d",
+  fileName: "sample-profile.pdf",
   source: "manual",
   matchVersion: "1",
   warnings: [
-    "Demo preview mode: backend API was offline, showing local sample founders.",
+    "Demo preview mode: showing sample founders. Run a real match to query the live Proofr backend.",
   ],
   appliedPreferences: {
     topK: 10,
@@ -25,9 +26,13 @@ export const DEMO_MATCH_RESPONSE: MatchResponse = {
     {
       founderId: "fnd_vikram",
       fullName: "Vikram Mehta",
+      role: "Co-founder",
       companyName: "Compilelane",
       domain: "compilelane.io",
       sector: "devtools",
+      sourceUrl: "https://compilelane.io",
+      email: "vikram@compilelane.io",
+      emailLabel: "demo",
       scores: { final: 0.72, fact: 0.65, embed: 0.84 },
       overlapCounts: { skill: 2, education: 0, company: 0, interest: 1 },
       evidence: [
@@ -40,9 +45,13 @@ export const DEMO_MATCH_RESPONSE: MatchResponse = {
     {
       founderId: "fnd_ananya",
       fullName: "Ananya Iyer",
+      role: "CEO",
       companyName: "RupeeStack",
       domain: "rupeestack.in",
       sector: "fintech",
+      sourceUrl: "https://rupeestack.in",
+      email: "ananya@rupeestack.in",
+      emailLabel: "demo",
       scores: { final: 0.64, fact: 0.58, embed: 0.76 },
       overlapCounts: { skill: 2, education: 0, company: 0, interest: 1 },
       evidence: [
@@ -55,9 +64,12 @@ export const DEMO_MATCH_RESPONSE: MatchResponse = {
     {
       founderId: "fnd_soham",
       fullName: "Soham Khare",
+      role: "Founder",
       companyName: "High Finance Residency",
       domain: "highfinanceresidency.com",
       sector: "edtech",
+      sourceUrl: "https://highfinanceresidency.com",
+      emailLabel: "inferred",
       scores: { final: 0.51, fact: 0.44, embed: 0.63 },
       overlapCounts: { skill: 1, education: 0, company: 0, interest: 1 },
       evidence: [
@@ -69,9 +81,12 @@ export const DEMO_MATCH_RESPONSE: MatchResponse = {
     {
       founderId: "fnd_priya",
       fullName: "Priya Nair",
+      role: "CEO",
       companyName: "Dhaara Logistics",
       domain: "dhaaralogistics.com",
       sector: "logistics",
+      sourceUrl: "https://dhaaralogistics.com",
+      emailLabel: "inferred",
       scores: { final: 0.39, fact: 0.31, embed: 0.52 },
       overlapCounts: { skill: 0, education: 0, company: 0, interest: 1 },
       evidence: [
